@@ -46,6 +46,19 @@ public enum AppLanguage: String, CaseIterable, Sendable {
             return .en
         }
     }
+
+    public var menuRightEdgeAutoHideTitle: String {
+        switch self.resolved {
+        case .zhHans: return "右侧贴边自动隐藏 (鼠标移入变大)"
+        case .zhHant: return "右側貼邊自動隱藏 (滑鼠移入變大)"
+        case .ja:     return "右端に自動格納 (マウスホバーで拡大)"
+        case .ko:     return "우측 가장자리 자동 숨김 (마우스 오버 시 확대)"
+        case .es:     return "Ocultar al Borde Derecho (Expandir al Pasar)"
+        case .fr:     return "Masquer au Bord Droit (Agrandir au Survol)"
+        case .de:     return "Am rechten Rand ausblenden (Bei Hover vergrößern)"
+        default:      return "Auto-Hide to Right Edge (Hover to Expand)"
+        }
+    }
 }
 
 public struct L10n: Sendable {

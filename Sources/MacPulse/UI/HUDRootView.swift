@@ -11,15 +11,106 @@ public struct HUDRootView: View {
     }
 
     public var body: some View {
-        Group {
-            switch settings.displayMode {
-            case .dashboard:
-                dashboardCard
-            case .compact:
-                compactPill
+        let collapsed = settings.isCollapsedOnRightEdge
+        ZStack(alignment: .topTrailing) {
+            Group {
+                switch settings.displayMode {
+                case .dashboard:
+                    dashboardCard
+                case .compact:
+                    compactPill
+                }
+            }
+            .scaleEffect(collapsed ? 0.16 : 1.0, anchor: .topTrailing)
+            .opacity(collapsed ? 0.0 : 1.0)
+            .offset(x: collapsed ? 28 : 0)
+            .allowsHitTesting(!collapsed)
+
+            if settings.isDockedToRightEdge {
+                rightEdgeCollapsedTab
+                    .scaleEffect(collapsed ? 1.0 : 0.6, anchor: .topTrailing)
+                    .opacity(collapsed ? 1.0 : 0.0)
+                    .offset(x: collapsed ? 0 : 20)
+                    .allowsHitTesting(collapsed)
             }
         }
+        .animation(.spring(response: 0.26, dampingFraction: 0.80), value: collapsed)
         .environment(\.colorScheme, .dark)
+    }
+
+    // MARK: - Right-Edge Collapsed Mini Tab (Hidden to Right, Hover to Expand)
+
+    private var rightEdgeCollapsedTab: some View {
+        let snap = coordinator.snapshot
+        let cpuColor = Formatters.metricColor(percent: snap.cpuTotalUsage)
+        let gpuColor = Formatters.metricColor(percent: snap.gpuUsage)
+        let memColor = Formatters.metricColor(percent: snap.memoryUsagePercent)
+
+        return HStack(spacing: 5) {
+            // Left glowing neon handle bar
+            Capsule()
+                .fill(
+                    LinearGradient(
+                        colors: [cpuColor, gpuColor],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .frame(width: 3, height: 86)
+                .shadow(color: cpuColor.opacity(0.8), radius: 4)
+
+            VStack(alignment: .trailing, spacing: 6) {
+                HStack(spacing: 3) {
+                    Image(systemName: "chevron.compact.left")
+                        .font(.system(size: 10, weight: .heavy))
+                        .foregroundColor(.white.opacity(0.65))
+                    Circle()
+                        .fill(cpuColor)
+                        .frame(width: 5.5, height: 5.5)
+                }
+
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text("CPU")
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(.white.opacity(0.50))
+                    Text(String(format: "%2.0f%%", snap.cpuTotalUsage))
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundColor(cpuColor)
+                }
+
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text("GPU")
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(.white.opacity(0.50))
+                    Text(String(format: "%2.0f%%", snap.gpuUsage))
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundColor(gpuColor)
+                }
+
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text("RAM")
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(.white.opacity(0.50))
+                    Text(String(format: "%2.0f%%", snap.memoryUsagePercent))
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .foregroundColor(memColor)
+                }
+
+                if let temp = snap.cpuTempCelsius {
+                    Text(String(format: "%.0f°C", temp))
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .foregroundColor(Formatters.tempColor(celsius: temp))
+                }
+            }
+        }
+        .monospacedDigit()
+        .shadow(color: .black.opacity(0.9), radius: 2, x: 0, y: 1)
+        .padding(.leading, 8)
+        .padding(.trailing, 7)
+        .padding(.vertical, 10)
+        .background(hudBackground(cornerRadius: 14))
+        .padding(.top, 6)
+        .padding(.trailing, 0)
     }
 
     // MARK: - Compact Pill Mode

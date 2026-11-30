@@ -116,6 +116,15 @@ public final class HUDSettings: ObservableObject {
     }
     @Published public var isOptionKeyTemporarilyHeld: Bool = false
 
+    @Published public var isDockedToRightEdge: Bool {
+        didSet { UserDefaults.standard.set(isDockedToRightEdge, forKey: "hud.isDockedToRightEdge") }
+    }
+    @Published public var isEdgeHovered: Bool = false
+
+    public var isCollapsedOnRightEdge: Bool {
+        isDockedToRightEdge && !isEdgeHovered && !isOptionKeyTemporarilyHeld
+    }
+
     @Published public var backgroundOpacity: Double {
         didSet { UserDefaults.standard.set(backgroundOpacity, forKey: "hud.backgroundOpacity") }
     }
@@ -146,7 +155,10 @@ public final class HUDSettings: ObservableObject {
     }
 
     public var effectiveClickThrough: Bool {
-        isClickThroughLocked && !isOptionKeyTemporarilyHeld
+        if isCollapsedOnRightEdge {
+            return true
+        }
+        return isClickThroughLocked && !isOptionKeyTemporarilyHeld
     }
 
     public init() {
@@ -161,6 +173,12 @@ public final class HUDSettings: ObservableObject {
             self.isClickThroughLocked = true
         } else {
             self.isClickThroughLocked = defaults.bool(forKey: "hud.isClickThroughLocked")
+        }
+
+        if defaults.object(forKey: "hud.isDockedToRightEdge") == nil {
+            self.isDockedToRightEdge = true
+        } else {
+            self.isDockedToRightEdge = defaults.bool(forKey: "hud.isDockedToRightEdge")
         }
 
         if defaults.object(forKey: "hud.backgroundOpacity") == nil {

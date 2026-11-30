@@ -89,6 +89,15 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         lockItem.state = settings.isClickThroughLocked ? .on : .off
         menu.addItem(lockItem)
 
+        let edgeDockItem = NSMenuItem(
+            title: settings.language.menuRightEdgeAutoHideTitle,
+            action: #selector(toggleRightEdgeAutoHide),
+            keyEquivalent: "e"
+        )
+        edgeDockItem.target = self
+        edgeDockItem.state = settings.isDockedToRightEdge ? .on : .off
+        menu.addItem(edgeDockItem)
+
         let resetPosItem = NSMenuItem(
             title: t.menuResetPosition,
             action: #selector(resetPosition),
@@ -248,6 +257,10 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
 
     @objc private func toggleClickThroughLock() {
         settings.isClickThroughLocked.toggle()
+    }
+
+    @objc private func toggleRightEdgeAutoHide() {
+        settings.isDockedToRightEdge.toggle()
     }
 
     @objc private func resetPosition() {

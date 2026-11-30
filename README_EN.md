@@ -27,9 +27,10 @@ Most macOS performance monitors either cram tiny numbers into the menu bar or wr
 
 Built with **100% Native Swift + AppKit (`NSPanel`) + SwiftUI (`Canvas`) + Mach/IOKit/SMC**, **MacPulse HUD** solves every pain point of a 24/7 desktop HUD:
 
-1. **🎯 100% Click-Through + Hold `⌥ Option` to Drag**
+1. **🎯 100% Click-Through + Hold `⌥ Option` to Drag + Right-Edge Auto-Hide & Hover Expand**
    - Enabled by default (`ignoresMouseEvents = true`), your clicks pass straight through to underlying IDEs, browsers, or full-screen apps.
-   - Want to move it? Simply **hold the `⌥ Option` key** and drag anywhere on the HUD. Release `⌥ Option` to auto-save coordinates and re-lock click-through.
+   - **Auto-Hide to Right Edge & Hover to Expand**: When docked to the right screen edge, the HUD collapses into a sleek neon side tab. **Move your mouse over the right-edge tab and it smoothly expands into the full dashboard**; move the mouse away and it shrinks back to the right edge!
+   - Want to move it? Simply **hold the `⌥ Option` key** and drag anywhere on screen (dragging near the right edge auto-docks it; dragging away undocks it).
 2. **⚡ Rootless (No `sudo`) Apple Silicon Hardware Telemetry**
    - Dynamically inspects `IODeviceTree:/cpus` to split **Performance Cores (P-Core)** and **Efficiency Cores (E-Core)**.
    - Queries `IOAccelerator` (`AGXAccelerator`) for **GPU Device, Renderer, Tiler utilization, and Unified VRAM usage**.
