@@ -1,17 +1,65 @@
 import SwiftUI
 import AppKit
 
+@MainActor
+public final class HUDLayoutMetrics {
+    public var collapsedSize: CGSize = CGSize(width: 72, height: 150)
+    public var expandedSize: CGSize = CGSize(width: 322, height: 440)
+    public var onExpandedSizeChanged: ((CGSize) -> Void)?
+
+    public init() {}
+
+    public func updateCollapsedSize(_ newSize: CGSize) {
+        guard newSize.width > 10, newSize.height > 10 else { return }
+        if abs(collapsedSize.width - newSize.width) > 0.5 || abs(collapsedSize.height - newSize.height) > 0.5 {
+            collapsedSize = newSize
+        }
+    }
+
+    public func updateExpandedSize(_ newSize: CGSize) {
+        guard newSize.width > 40, newSize.height > 20 else { return }
+        if abs(expandedSize.width - newSize.width) > 0.5 || abs(expandedSize.height - newSize.height) > 0.5 {
+            expandedSize = newSize
+            onExpandedSizeChanged?(newSize)
+        }
+    }
+}
+
+private struct ViewSizeObserver: View {
+    let onChange: (CGSize) -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            Color.clear
+                .onAppear {
+                    let s = geo.size
+                    DispatchQueue.main.async { onChange(s) }
+                }
+                .onChange(of: geo.size) { newSize in
+                    DispatchQueue.main.async { onChange(newSize) }
+                }
+        }
+    }
+}
+
 public struct HUDRootView: View {
     @ObservedObject var coordinator: TelemetryCoordinator
     @ObservedObject var settings: HUDSettings
+    private let layoutMetrics: HUDLayoutMetrics
 
-    public init(coordinator: TelemetryCoordinator, settings: HUDSettings) {
+    public init(
+        coordinator: TelemetryCoordinator,
+        settings: HUDSettings,
+        layoutMetrics: HUDLayoutMetrics
+    ) {
         self.coordinator = coordinator
         self.settings = settings
+        self.layoutMetrics = layoutMetrics
     }
 
     public var body: some View {
         let collapsed = settings.isCollapsedOnRightEdge
+        let isCompact = settings.displayMode == .compact
 
         ZStack(alignment: .topTrailing) {
             // Expanded View (Dashboard or Compact Pill)
@@ -23,18 +71,42 @@ public struct HUDRootView: View {
                     compactPill
                 }
             }
-            .scaleEffect(collapsed ? 0.84 : 1.0, anchor: .topTrailing)
-            .offset(x: collapsed ? 265 : 0)
+            .background(
+                ViewSizeObserver { size in
+                    layoutMetrics.updateExpandedSize(size)
+                }
+            )
+            .scaleEffect(
+                x: collapsed ? (isCompact ? 0.55 : 0.86) : 1.0,
+                y: collapsed ? (isCompact ? 1.0 : 0.86) : 1.0,
+                anchor: .topTrailing
+            )
+            .offset(x: collapsed ? 24 : 0)
             .opacity(collapsed ? 0.0 : 1.0)
             .allowsHitTesting(!collapsed)
 
-            // Collapsed Right-Edge Mini Dock Strip
+            // Collapsed Right-Edge View (strict geometric subset of expanded view!)
             if settings.isDockedToRightEdge {
-                rightEdgeCollapsedTab
-                    .scaleEffect(collapsed ? 1.0 : 0.88, anchor: .topTrailing)
-                    .offset(x: collapsed ? 0 : 72)
-                    .opacity(collapsed ? 1.0 : 0.0)
-                    .allowsHitTesting(collapsed)
+                Group {
+                    switch settings.displayMode {
+                    case .dashboard:
+                        rightEdgeDashboardTab
+                    case .compact:
+                        rightEdgeCompactTab
+                    }
+                }
+                .background(
+                    ViewSizeObserver { size in
+                        layoutMetrics.updateCollapsedSize(size)
+                    }
+                )
+                .scaleEffect(
+                    x: collapsed ? 1.0 : (isCompact ? 1.05 : 0.92),
+                    y: collapsed ? 1.0 : (isCompact ? 1.0 : 0.92),
+                    anchor: .topTrailing
+                )
+                .opacity(collapsed ? 1.0 : 0.0)
+                .allowsHitTesting(collapsed)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -42,16 +114,60 @@ public struct HUDRootView: View {
         .environment(\.colorScheme, .dark)
     }
 
-    // MARK: - Right-Edge Collapsed Mini Tab (Hidden to Right, Hover to Expand)
+    // MARK: - Collapsed State for Compact Mode (Horizontal Mini Pill — same height as Compact Pill!)
 
-    private var rightEdgeCollapsedTab: some View {
+    private var rightEdgeCompactTab: some View {
+        let snap = coordinator.snapshot
+        let cpuColor = Formatters.metricColor(percent: snap.cpuTotalUsage)
+        let gpuColor = Formatters.metricColor(percent: snap.gpuUsage)
+
+        return HStack(spacing: 7) {
+            Image(systemName: "chevron.compact.left")
+                .font(.system(size: 11, weight: .heavy))
+                .foregroundColor(.white.opacity(0.70))
+
+            Circle()
+                .fill(cpuColor)
+                .frame(width: 6.5, height: 6.5)
+                .shadow(color: cpuColor.opacity(0.85), radius: 4)
+
+            HStack(spacing: 3) {
+                Text("C")
+                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.55))
+                Text(String(format: "%2.0f%%", snap.cpuTotalUsage))
+                    .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                    .foregroundColor(cpuColor)
+            }
+
+            dividerLine
+
+            HStack(spacing: 3) {
+                Text("G")
+                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.55))
+                Text(String(format: "%2.0f%%", snap.gpuUsage))
+                    .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                    .foregroundColor(gpuColor)
+            }
+        }
+        .monospacedDigit()
+        .shadow(color: .black.opacity(0.9), radius: 2, x: 0, y: 1)
+        .padding(.horizontal, 12)
+        .frame(height: 36)
+        .background(hudBackground(cornerRadius: 18))
+        .padding(6)
+    }
+
+    // MARK: - Collapsed State for Dashboard Mode (Vertical Mini Strip — subset of Dashboard Card!)
+
+    private var rightEdgeDashboardTab: some View {
         let snap = coordinator.snapshot
         let cpuColor = Formatters.metricColor(percent: snap.cpuTotalUsage)
         let gpuColor = Formatters.metricColor(percent: snap.gpuUsage)
         let memColor = Formatters.metricColor(percent: snap.memoryUsagePercent)
 
         return HStack(spacing: 6) {
-            // Left glowing neon accent strip
             Capsule()
                 .fill(
                     LinearGradient(
@@ -60,10 +176,10 @@ public struct HUDRootView: View {
                         endPoint: .bottom
                     )
                 )
-                .frame(width: 3.5, height: 112)
+                .frame(width: 3.5, height: 108)
                 .shadow(color: cpuColor.opacity(0.85), radius: 4)
 
-            VStack(alignment: .trailing, spacing: 7) {
+            VStack(alignment: .trailing, spacing: 6) {
                 HStack(spacing: 3) {
                     Image(systemName: "chevron.compact.left")
                         .font(.system(size: 10, weight: .heavy))
@@ -88,10 +204,9 @@ public struct HUDRootView: View {
         .shadow(color: .black.opacity(0.9), radius: 2, x: 0, y: 1)
         .padding(.leading, 9)
         .padding(.trailing, 8)
-        .padding(.vertical, 12)
+        .padding(.vertical, 11)
         .background(hudBackground(cornerRadius: 14))
-        .padding(.top, 6)
-        .padding(.trailing, 2)
+        .padding(6)
     }
 
     private func collapsedMetricItem(label: String, value: Double, color: Color) -> some View {
@@ -104,7 +219,6 @@ public struct HUDRootView: View {
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .foregroundColor(color)
             }
-            // Mini progress bar
             ZStack(alignment: .trailing) {
                 Capsule()
                     .fill(Color.white.opacity(0.12))
@@ -180,11 +294,12 @@ public struct HUDRootView: View {
                     .foregroundColor(Color(red: 1.0, green: 0.84, blue: 0.32))
             }
         }
+        .fixedSize(horizontal: true, vertical: true)
         .monospacedDigit()
         .shadow(color: .black.opacity(0.9), radius: 2, x: 0, y: 1)
         .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(hudBackground(cornerRadius: 20))
+        .frame(height: 36)
+        .background(hudBackground(cornerRadius: 18))
         .padding(6)
     }
 
@@ -594,7 +709,6 @@ public struct HUDRootView: View {
             .frame(width: 1, height: 12)
     }
 
-    // Pure GPU-composited SwiftUI translucent HUD surface (eliminates NSVisualEffectView scale stutter)
     private func hudBackground(cornerRadius: CGFloat) -> some View {
         let alpha = settings.backgroundOpacity
         return ZStack {
