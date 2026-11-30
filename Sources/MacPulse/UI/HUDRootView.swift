@@ -12,7 +12,9 @@ public struct HUDRootView: View {
 
     public var body: some View {
         let collapsed = settings.isCollapsedOnRightEdge
+
         ZStack(alignment: .topTrailing) {
+            // Expanded View (Dashboard or Compact Pill)
             Group {
                 switch settings.displayMode {
                 case .dashboard:
@@ -21,20 +23,22 @@ public struct HUDRootView: View {
                     compactPill
                 }
             }
-            .scaleEffect(collapsed ? 0.16 : 1.0, anchor: .topTrailing)
+            .scaleEffect(collapsed ? 0.84 : 1.0, anchor: .topTrailing)
+            .offset(x: collapsed ? 265 : 0)
             .opacity(collapsed ? 0.0 : 1.0)
-            .offset(x: collapsed ? 28 : 0)
             .allowsHitTesting(!collapsed)
 
+            // Collapsed Right-Edge Mini Dock Strip
             if settings.isDockedToRightEdge {
                 rightEdgeCollapsedTab
-                    .scaleEffect(collapsed ? 1.0 : 0.6, anchor: .topTrailing)
+                    .scaleEffect(collapsed ? 1.0 : 0.88, anchor: .topTrailing)
+                    .offset(x: collapsed ? 0 : 72)
                     .opacity(collapsed ? 1.0 : 0.0)
-                    .offset(x: collapsed ? 0 : 20)
                     .allowsHitTesting(collapsed)
             }
         }
-        .animation(.spring(response: 0.26, dampingFraction: 0.80), value: collapsed)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        .animation(.spring(response: 0.22, dampingFraction: 0.86), value: collapsed)
         .environment(\.colorScheme, .dark)
     }
 
@@ -46,71 +50,70 @@ public struct HUDRootView: View {
         let gpuColor = Formatters.metricColor(percent: snap.gpuUsage)
         let memColor = Formatters.metricColor(percent: snap.memoryUsagePercent)
 
-        return HStack(spacing: 5) {
-            // Left glowing neon handle bar
+        return HStack(spacing: 6) {
+            // Left glowing neon accent strip
             Capsule()
                 .fill(
                     LinearGradient(
-                        colors: [cpuColor, gpuColor],
+                        colors: [cpuColor, gpuColor, memColor],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
-                .frame(width: 3, height: 86)
-                .shadow(color: cpuColor.opacity(0.8), radius: 4)
+                .frame(width: 3.5, height: 112)
+                .shadow(color: cpuColor.opacity(0.85), radius: 4)
 
-            VStack(alignment: .trailing, spacing: 6) {
+            VStack(alignment: .trailing, spacing: 7) {
                 HStack(spacing: 3) {
                     Image(systemName: "chevron.compact.left")
                         .font(.system(size: 10, weight: .heavy))
-                        .foregroundColor(.white.opacity(0.65))
+                        .foregroundColor(.white.opacity(0.75))
                     Circle()
                         .fill(cpuColor)
-                        .frame(width: 5.5, height: 5.5)
+                        .frame(width: 6, height: 6)
                 }
 
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text("CPU")
-                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                        .foregroundColor(.white.opacity(0.50))
-                    Text(String(format: "%2.0f%%", snap.cpuTotalUsage))
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .foregroundColor(cpuColor)
-                }
-
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text("GPU")
-                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                        .foregroundColor(.white.opacity(0.50))
-                    Text(String(format: "%2.0f%%", snap.gpuUsage))
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .foregroundColor(gpuColor)
-                }
-
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text("RAM")
-                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                        .foregroundColor(.white.opacity(0.50))
-                    Text(String(format: "%2.0f%%", snap.memoryUsagePercent))
-                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                        .foregroundColor(memColor)
-                }
+                collapsedMetricItem(label: "CPU", value: snap.cpuTotalUsage, color: cpuColor)
+                collapsedMetricItem(label: "GPU", value: snap.gpuUsage, color: gpuColor)
+                collapsedMetricItem(label: "RAM", value: snap.memoryUsagePercent, color: memColor)
 
                 if let temp = snap.cpuTempCelsius {
                     Text(String(format: "%.0f°C", temp))
-                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                         .foregroundColor(Formatters.tempColor(celsius: temp))
                 }
             }
         }
         .monospacedDigit()
         .shadow(color: .black.opacity(0.9), radius: 2, x: 0, y: 1)
-        .padding(.leading, 8)
-        .padding(.trailing, 7)
-        .padding(.vertical, 10)
+        .padding(.leading, 9)
+        .padding(.trailing, 8)
+        .padding(.vertical, 12)
         .background(hudBackground(cornerRadius: 14))
         .padding(.top, 6)
-        .padding(.trailing, 0)
+        .padding(.trailing, 2)
+    }
+
+    private func collapsedMetricItem(label: String, value: Double, color: Color) -> some View {
+        VStack(alignment: .trailing, spacing: 2) {
+            HStack(spacing: 3) {
+                Text(label)
+                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.55))
+                Text(String(format: "%2.0f%%", value))
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundColor(color)
+            }
+            // Mini progress bar
+            ZStack(alignment: .trailing) {
+                Capsule()
+                    .fill(Color.white.opacity(0.12))
+                    .frame(width: 42, height: 3)
+                Capsule()
+                    .fill(color)
+                    .frame(width: max(3, 42 * CGFloat(min(100, max(0, value)) / 100.0)), height: 3)
+            }
+        }
     }
 
     // MARK: - Compact Pill Mode
@@ -118,13 +121,11 @@ public struct HUDRootView: View {
     private var compactPill: some View {
         let snap = coordinator.snapshot
         return HStack(spacing: 12) {
-            // Status dot
             Circle()
                 .fill(settings.effectiveClickThrough ? Color(red: 0.24, green: 0.92, blue: 0.75) : Color.orange)
                 .frame(width: 7, height: 7)
                 .shadow(color: (settings.effectiveClickThrough ? Color.mint : Color.orange).opacity(0.8), radius: 4)
 
-            // CPU
             HStack(spacing: 4) {
                 Text("CPU")
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -141,7 +142,6 @@ public struct HUDRootView: View {
 
             dividerLine
 
-            // GPU
             HStack(spacing: 4) {
                 Text("GPU")
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -153,7 +153,6 @@ public struct HUDRootView: View {
 
             dividerLine
 
-            // RAM
             HStack(spacing: 4) {
                 Text("RAM")
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -165,7 +164,6 @@ public struct HUDRootView: View {
 
             dividerLine
 
-            // Net
             HStack(spacing: 6) {
                 Text("↓" + Formatters.formatBytesRate(snap.netDownloadBytesPerSec))
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -187,7 +185,7 @@ public struct HUDRootView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(hudBackground(cornerRadius: 20))
-        .padding(4)
+        .padding(6)
     }
 
     // MARK: - Full Dashboard Mode
@@ -311,7 +309,6 @@ public struct HUDRootView: View {
 
             SparklineView(values: snap.cpuHistory, accentColor: color, height: 32)
 
-            // P-Core vs E-Core dual progress bars
             HStack(spacing: 10) {
                 miniClusterBar(
                     label: t.pCoreShort,
@@ -412,7 +409,6 @@ public struct HUDRootView: View {
                     .foregroundColor(color)
             }
 
-            // Progress bar
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 3)
@@ -598,51 +594,38 @@ public struct HUDRootView: View {
             .frame(width: 1, height: 12)
     }
 
+    // Pure GPU-composited SwiftUI translucent HUD surface (eliminates NSVisualEffectView scale stutter)
     private func hudBackground(cornerRadius: CGFloat) -> some View {
         let alpha = settings.backgroundOpacity
         return ZStack {
-            if alpha > 0.03 {
-                VisualEffectBlurView(material: .hudWindow, blendingMode: .behindWindow)
-                    .opacity(min(1.0, alpha * 1.15))
-            }
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(Color(red: 0.05, green: 0.07, blue: 0.10).opacity(alpha))
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.08, green: 0.11, blue: 0.17).opacity(min(0.95, alpha * 1.12)),
+                            Color(red: 0.04, green: 0.06, blue: 0.10).opacity(min(0.96, alpha * 1.20))
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .strokeBorder(
                     LinearGradient(
                         colors: [
                             settings.effectiveClickThrough
-                                ? Color.white.opacity(max(0.12, alpha * 0.45))
-                                : Color.orange.opacity(0.85),
+                                ? Color.white.opacity(max(0.14, alpha * 0.48))
+                                : Color.orange.opacity(0.90),
                             settings.effectiveClickThrough
-                                ? Color.white.opacity(max(0.04, alpha * 0.15))
+                                ? Color.white.opacity(max(0.05, alpha * 0.18))
                                 : Color.orange.opacity(0.45)
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    lineWidth: settings.effectiveClickThrough ? 0.8 : 1.5
+                    lineWidth: settings.effectiveClickThrough ? 0.9 : 1.6
                 )
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-    }
-}
-
-public struct VisualEffectBlurView: NSViewRepresentable {
-    public let material: NSVisualEffectView.Material
-    public let blendingMode: NSVisualEffectView.BlendingMode
-
-    public func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = material
-        view.blendingMode = blendingMode
-        view.state = .active
-        view.isEmphasized = true
-        return view
-    }
-
-    public func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
-        nsView.material = material
-        nsView.blendingMode = blendingMode
     }
 }

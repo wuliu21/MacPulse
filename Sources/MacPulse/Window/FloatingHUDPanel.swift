@@ -8,12 +8,11 @@ public final class FloatingHUDPanel: NSPanel {
     private var cancellables = Set<AnyCancellable>()
     private var globalFlagsMonitor: Any?
     private var localFlagsMonitor: Any?
-    private var globalMouseMonitor: Any?
-    private var localMouseMonitor: Any?
     private var hoverPollTimer: Timer?
-    private var collapseWorkItem: DispatchWorkItem?
+    private var unhoverTimestamp: CFAbsoluteTime?
     private var hostingView: NSHostingView<HUDRootView>?
     private var isProgrammaticMove = false
+    fileprivate var isUserDraggingWindow = false
 
     public init(coordinator: TelemetryCoordinator, settings: HUDSettings) {
         self.settings = settings
@@ -30,7 +29,7 @@ public final class FloatingHUDPanel: NSPanel {
         self.isOpaque = false
         self.backgroundColor = .clear
         self.hasShadow = true
-        self.isMovableByWindowBackground = true
+        self.isMovableByWindowBackground = false // Handled smoothly by FirstMouseHostingView 1:1 drag tracker
         self.hidesOnDeactivate = false
         self.collectionBehavior = [
             .canJoinAllSpaces,
@@ -51,7 +50,7 @@ public final class FloatingHUDPanel: NSPanel {
 
         setupBindings()
         setupModifierMonitors()
-        setupMouseHoverMonitors()
+        setupHoverPollingTimer()
         setupScreenAndMoveNotifications()
     }
 
@@ -83,14 +82,13 @@ public final class FloatingHUDPanel: NSPanel {
         settings.$isDockedToRightEdge
             .removeDuplicates()
             .sink { [weak self] docked in
-                guard let self else { return }
+                guard let self, !self.isUserDraggingWindow else { return }
                 if docked {
                     self.snapToRightEdge(animate: true)
                     self.evaluateMouseHover()
                 } else {
-                    self.collapseWorkItem?.cancel()
+                    self.unhoverTimestamp = nil
                     self.settings.isEdgeHovered = false
-                    // Shift slightly away from the right edge so user sees it undocked
                     let screenFrame = self.currentScreenVisibleFrame()
                     if abs(screenFrame.maxX - self.frame.maxX) < 12 {
                         var f = self.frame
@@ -136,57 +134,38 @@ public final class FloatingHUDPanel: NSPanel {
 
     private func setupModifierMonitors() {
         let handleFlags: (NSEvent) -> Void = { [weak self] event in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                let optionPressed = event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.option)
-                if self.settings.isOptionKeyTemporarilyHeld != optionPressed {
-                    self.settings.isOptionKeyTemporarilyHeld = optionPressed
-                    if !optionPressed {
-                        self.evaluateEdgeSnapAfterManualMove()
-                        self.saveWindowOrigin()
-                    }
-                }
+            guard let self else { return }
+            let optionPressed = event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.option)
+            if self.settings.isOptionKeyTemporarilyHeld != optionPressed {
+                self.settings.isOptionKeyTemporarilyHeld = optionPressed
             }
         }
 
-        globalFlagsMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged, handler: handleFlags)
+        globalFlagsMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            Task { @MainActor [weak self] in
+                handleFlags(event)
+            }
+        }
         localFlagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
             handleFlags(event)
             return event
         }
     }
 
-    private func setupMouseHoverMonitors() {
-        let handleMouseMove: (NSEvent) -> Void = { [weak self] _ in
-            Task { @MainActor [weak self] in
+    // Zero-allocation 40Hz main RunLoop hover tracker (eliminates Task-flood lag from 1000Hz mouseMoved events)
+    private func setupHoverPollingTimer() {
+        let timer = Timer(timeInterval: 0.025, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
                 self?.evaluateMouseHover()
             }
         }
-
-        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(
-            matching: [.mouseMoved, .leftMouseDragged],
-            handler: handleMouseMove
-        )
-        localMouseMonitor = NSEvent.addLocalMonitorForEvents(
-            matching: [.mouseMoved, .leftMouseDragged]
-        ) { event in
-            handleMouseMove(event)
-            return event
-        }
-
-        // Lightweight fallback poll so space switches or cursor teleports still trigger hover/collapse reliably
-        hoverPollTimer = Timer.scheduledTimer(withTimeInterval: 0.18, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.evaluateMouseHover()
-            }
-        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.hoverPollTimer = timer
     }
 
     private func evaluateMouseHover() {
-        guard settings.isDockedToRightEdge, self.isVisible else { return }
-
-        // While user is actively dragging with Option key, keep expanded
-        if settings.isOptionKeyTemporarilyHeld && NSEvent.pressedMouseButtons != 0 {
+        guard settings.isDockedToRightEdge, self.isVisible, !isUserDraggingWindow else {
+            unhoverTimestamp = nil
             return
         }
 
@@ -194,55 +173,39 @@ public final class FloatingHUDPanel: NSPanel {
         let panelFrame = self.frame
 
         if !settings.isEdgeHovered {
-            // Currently collapsed on the right edge: trigger zone is the compact right-edge tab
-            let triggerWidth: CGFloat = 68
-            let triggerHeight: CGFloat = 178
+            // Collapsed state: generous right-edge trigger zone covering the mini tab all the way to screen border
+            let triggerWidth: CGFloat = 78
+            let triggerHeight: CGFloat = 215
             let triggerRect = NSRect(
                 x: panelFrame.maxX - triggerWidth,
                 y: panelFrame.maxY - triggerHeight,
-                width: triggerWidth + 12,
-                height: triggerHeight + 8
+                width: triggerWidth + 24,
+                height: triggerHeight + 16
             )
             if triggerRect.contains(mouse) {
-                collapseWorkItem?.cancel()
-                collapseWorkItem = nil
+                unhoverTimestamp = nil
                 settings.isEdgeHovered = true
             }
         } else {
-            // Currently expanded: keep expanded while cursor is anywhere over the expanded HUD card (+16pt margin)
-            let expandedKeepRect = panelFrame.insetBy(dx: -16, dy: -16)
+            // Expanded state: generous 26pt hysteresis margin around the entire expanded HUD
+            let expandedKeepRect = panelFrame.insetBy(dx: -26, dy: -26)
             if expandedKeepRect.contains(mouse) {
-                collapseWorkItem?.cancel()
-                collapseWorkItem = nil
-            } else if collapseWorkItem == nil {
-                let work = DispatchWorkItem { [weak self] in
-                    Task { @MainActor [weak self] in
-                        guard let self else { return }
-                        self.collapseWorkItem = nil
-                        let currentMouse = NSEvent.mouseLocation
-                        if !self.frame.insetBy(dx: -16, dy: -16).contains(currentMouse) {
-                            self.settings.isEdgeHovered = false
-                        }
+                unhoverTimestamp = nil
+            } else {
+                let now = CFAbsoluteTimeGetCurrent()
+                if let start = unhoverTimestamp {
+                    if now - start >= 0.22 {
+                        unhoverTimestamp = nil
+                        settings.isEdgeHovered = false
                     }
+                } else {
+                    unhoverTimestamp = now
                 }
-                collapseWorkItem = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.16, execute: work)
             }
         }
     }
 
     private func setupScreenAndMoveNotifications() {
-        NotificationCenter.default.addObserver(
-            forName: NSWindow.didMoveNotification,
-            object: self,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                guard let self, !self.isProgrammaticMove else { return }
-                self.saveWindowOrigin()
-            }
-        }
-
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
@@ -259,18 +222,21 @@ public final class FloatingHUDPanel: NSPanel {
         }
     }
 
-    public func evaluateEdgeSnapAfterManualMove() {
+    public func finishManualDrag() {
         let vf = currentScreenVisibleFrame()
         let distToRight = vf.maxX - self.frame.maxX
-        if distToRight <= 36 {
+        if distToRight <= 44 {
             if !settings.isDockedToRightEdge {
                 settings.isDockedToRightEdge = true
             }
+            // Keep hovered immediately after dropping on the right edge if cursor is still inside
+            settings.isEdgeHovered = self.frame.insetBy(dx: -20, dy: -20).contains(NSEvent.mouseLocation)
             snapToRightEdge(animate: true)
         } else {
             if settings.isDockedToRightEdge {
                 settings.isDockedToRightEdge = false
             }
+            saveWindowOrigin()
         }
     }
 
@@ -301,15 +267,13 @@ public final class FloatingHUDPanel: NSPanel {
     public func updateContentSizePreservingTopRight(initialPlacement: Bool) {
         guard let hosting = hostingView else { return }
         hosting.layoutSubtreeIfNeeded()
-        // Measure expanded size so the container accommodates the full expanded HUD smoothly
+        let fitting = hosting.fittingSize
         let newSize: NSSize
         switch settings.displayMode {
         case .dashboard:
-            let fitting = hosting.fittingSize
-            newSize = NSSize(width: max(322, fitting.width), height: max(260, fitting.height))
+            newSize = NSSize(width: max(324, fitting.width), height: max(260, fitting.height))
         case .compact:
-            let fitting = hosting.fittingSize
-            newSize = NSSize(width: max(460, fitting.width), height: max(150, fitting.height))
+            newSize = NSSize(width: max(465, fitting.width), height: max(180, fitting.height))
         }
 
         if initialPlacement {
@@ -374,7 +338,7 @@ public final class FloatingHUDPanel: NSPanel {
         }
     }
 
-    private func saveWindowOrigin() {
+    fileprivate func saveWindowOrigin() {
         let origin = self.frame.origin
         UserDefaults.standard.set(origin.x, forKey: "hud.windowOriginX")
         UserDefaults.standard.set(origin.y, forKey: "hud.windowOriginY")
@@ -382,18 +346,38 @@ public final class FloatingHUDPanel: NSPanel {
 }
 
 private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    private var dragStartMouseLocation: NSPoint = .zero
+    private var dragStartWindowOrigin: NSPoint = .zero
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         return true
     }
 
     override var mouseDownCanMoveWindow: Bool {
-        return true
+        return false
     }
 
     override func mouseDown(with event: NSEvent) {
-        self.window?.performDrag(with: event)
-        if let panel = self.window as? FloatingHUDPanel {
-            panel.evaluateEdgeSnapAfterManualMove()
-        }
+        guard let panel = self.window as? FloatingHUDPanel else { return }
+        panel.isUserDraggingWindow = true
+        dragStartMouseLocation = NSEvent.mouseLocation
+        dragStartWindowOrigin = panel.frame.origin
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let panel = self.window as? FloatingHUDPanel, panel.isUserDraggingWindow else { return }
+        let currentMouse = NSEvent.mouseLocation
+        let dx = currentMouse.x - dragStartMouseLocation.x
+        let dy = currentMouse.y - dragStartMouseLocation.y
+        panel.setFrameOrigin(NSPoint(
+            x: dragStartWindowOrigin.x + dx,
+            y: dragStartWindowOrigin.y + dy
+        ))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let panel = self.window as? FloatingHUDPanel, panel.isUserDraggingWindow else { return }
+        panel.isUserDraggingWindow = false
+        panel.finishManualDrag()
     }
 }
