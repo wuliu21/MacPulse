@@ -59,6 +59,71 @@ public enum AppLanguage: String, CaseIterable, Sendable {
         default:      return "Auto-Hide to Right Edge (Hover to Expand)"
         }
     }
+
+    public var menuLaunchAtLoginTitle: String {
+        switch self.resolved {
+        case .zhHans: return "开机自动启动"
+        case .zhHant: return "開機自動啟動"
+        case .ja:     return "ログイン時に自動で開く"
+        case .ko:     return "로그인 시 자동 실행"
+        case .es:     return "Abrir al iniciar sesión"
+        case .fr:     return "Ouvrir à la connexion"
+        case .de:     return "Bei der Anmeldung öffnen"
+        default:      return "Launch at Login"
+        }
+    }
+
+    public var menuAboutTitle: String {
+        switch self.resolved {
+        case .zhHans: return "关于 MacPulse"
+        case .zhHant: return "關於 MacPulse"
+        case .ja:     return "MacPulse について"
+        case .ko:     return "MacPulse 정보"
+        case .es:     return "Acerca de MacPulse"
+        case .fr:     return "À propos de MacPulse"
+        case .de:     return "Über MacPulse"
+        default:      return "About MacPulse"
+        }
+    }
+
+    public var launchAtLoginFailedTitle: String {
+        switch self.resolved {
+        case .zhHans: return "无法自动配置开机启动"
+        case .zhHant: return "無法自動設定開機啟動"
+        case .ja:     return "ログイン項目の設定に失敗しました"
+        case .ko:     return "로그인 항목을 설정할 수 없습니다"
+        case .es:     return "No se pudo configurar el inicio automático"
+        case .fr:     return "Impossible d'activer le lancement automatique"
+        case .de:     return "Autostart konnte nicht konfiguriert werden"
+        default:      return "Could Not Configure Launch at Login"
+        }
+    }
+
+    public var launchAtLoginFailedBody: String {
+        switch self.resolved {
+        case .zhHans: return "请确认 MacPulse.app 已安装在「应用程序 (/Applications)」目录中，或在「系统设置 → 通用 → 登录项」中手动允许。"
+        case .zhHant: return "請確認 MacPulse.app 已安裝在「應用程式 (/Applications)」目錄中，或在「系統設定 → 一般 → 登入項目」中手動允許。"
+        case .ja:     return "MacPulse.app が /Applications フォルダにあることを確認するか、システム設定の「ログイン項目」で許可してください。"
+        case .ko:     return "MacPulse.app이 /Applications 폴더에 있는지 확인하거나 시스템 설정 > 로그인 항목에서 허용해 주세요."
+        case .es:     return "Asegúrate de que MacPulse.app esté en /Applications o actívalo en Ajustes del Sistema > Ítems de inicio."
+        case .fr:     return "Vérifiez que MacPulse.app est dans /Applications ou autorisez-le dans Réglages Système > Ouverture."
+        case .de:     return "Bitte stelle sicher, dass MacPulse.app in /Applications liegt, oder erlaube es unter Systemeinstellungen > Anmeldeobjekte."
+        default:      return "Make sure MacPulse.app is installed in /Applications, or allow it manually in System Settings → General → Login Items."
+        }
+    }
+
+    public var openLoginItemsButton: String {
+        switch self.resolved {
+        case .zhHans: return "打开系统登录项设置"
+        case .zhHant: return "打開系統登入項目設定"
+        case .ja:     return "ログイン項目を開く"
+        case .ko:     return "로그인 항목 열기"
+        case .es:     return "Abrir Ítems de inicio"
+        case .fr:     return "Ouvrir Ouverture"
+        case .de:     return "Anmeldeobjekte öffnen"
+        default:      return "Open Login Items"
+        }
+    }
 }
 
 public struct L10n: Sendable {

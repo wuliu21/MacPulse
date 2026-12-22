@@ -238,6 +238,26 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
 
+        // 9. Launch at Login & About
+        let loginItem = NSMenuItem(
+            title: settings.language.menuLaunchAtLoginTitle,
+            action: #selector(toggleLaunchAtLogin),
+            keyEquivalent: ""
+        )
+        loginItem.target = self
+        loginItem.state = LaunchAtLoginManager.shared.isEnabled ? .on : .off
+        menu.addItem(loginItem)
+
+        let aboutItem = NSMenuItem(
+            title: settings.language.menuAboutTitle,
+            action: #selector(showAboutPanel),
+            keyEquivalent: ""
+        )
+        aboutItem.target = self
+        menu.addItem(aboutItem)
+
+        menu.addItem(.separator())
+
         let quitItem = NSMenuItem(title: t.menuQuit, action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
@@ -314,6 +334,28 @@ public final class StatusBarController: NSObject, NSMenuDelegate {
         guard let raw = sender.representedObject as? String,
               let lang = AppLanguage(rawValue: raw) else { return }
         settings.language = lang
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        LaunchAtLoginManager.shared.toggle(language: settings.language)
+    }
+
+    @objc private func showAboutPanel() {
+        NSApp.activate(ignoringOtherApps: true)
+        let credits = NSMutableAttributedString(
+            string: "Native Swift 6 macOS Floating Performance Monitor\nApple Silicon CPU (P/E Cores) · GPU · RAM · SMC Temp/Fan/Power\n\nhttps://github.com/wuliu21/MacPulse",
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 11),
+                .foregroundColor: NSColor.secondaryLabelColor
+            ]
+        )
+        let options: [NSApplication.AboutPanelOptionKey: Any] = [
+            .credits: credits,
+            .applicationName: "MacPulse",
+            .applicationVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0",
+            .version: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "2"
+        ]
+        NSApp.orderFrontStandardAboutPanel(options: options)
     }
 
     @objc private func quitApp() {

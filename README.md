@@ -101,22 +101,23 @@ flowchart TD
 - **macOS 13.0 (Ventura)** 及以上（完美支持 macOS Sonoma / Sequoia / Tahoe）
 - **Swift 5.10 / 6.0+**（Xcode Command Line Tools）
 
-### 一键构建并启动
+### 一键构建、安装与生成 DMG 安装包
 
 ```bash
 # 1. 克隆仓库
 git clone https://github.com/wuliu21/MacPulse.git
 cd MacPulse
 
-# 2. 一键编译 Release 原生二进制并打包签名 MacPulse.app
-./build_app.sh
+# 2. 一键编译正式版、嵌入 AppIcon.icns、安装到 /Applications 并打包 DMG 安装镜像
+./build_app.sh --all
 
-# 3. 启动应用
-open MacPulse.app
-
-# (可选) 移动到系统「应用程序」目录
-cp -R MacPulse.app /Applications/
+# 或者仅构建本地 .app / 仅生成 .dmg：
+# ./build_app.sh            # 构建 MacPulse.app
+# ./build_app.sh --dmg      # 额外生成 dist/MacPulse-1.1.0-macOS-arm64.dmg
+# ./build_app.sh --install  # 自动安装到 /Applications/MacPulse.app 并启动
 ```
+
+> 安装到 `/Applications` 后，可直接通过 **Spotlight（聚焦搜索）** 或 **启动台** 启动 `MacPulse`，并在顶部菜单栏勾选 **「开机自动启动」**（原生 `SMAppService`）。
 
 ---
 

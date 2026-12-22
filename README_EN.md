@@ -48,22 +48,23 @@ Built with **100% Native Swift + AppKit (`NSPanel`) + SwiftUI (`Canvas`) + Mach/
 
 ---
 
-## 🚀 Quick Start (Build & Run)
+## 🚀 Quick Start (Build, Install & DMG)
 
 ```bash
 # 1. Clone repository
 git clone https://github.com/wuliu21/MacPulse.git
 cd MacPulse
 
-# 2. Build Release binary & package signed MacPulse.app
-./build_app.sh
+# 2. Build Release app with AppIcon.icns, install to /Applications, and package .dmg
+./build_app.sh --all
 
-# 3. Launch
-open MacPulse.app
-
-# (Optional) Install to /Applications
-cp -R MacPulse.app /Applications/
+# Or run individual targets:
+# ./build_app.sh            # Build MacPulse.app
+# ./build_app.sh --dmg      # Also package dist/MacPulse-1.1.0-macOS-arm64.dmg
+# ./build_app.sh --install  # Install directly to /Applications/MacPulse.app & launch
 ```
+
+> Once installed in `/Applications`, you can launch **MacPulse** via Spotlight or Launchpad and enable **Launch at Login** (`SMAppService`) directly from the Menu Bar.
 
 ---
 

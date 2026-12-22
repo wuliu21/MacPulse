@@ -7,8 +7,9 @@ DerivedData/
 *.xcworkspace
 xcuserdata/
 
-# Packaged Application Bundle
+# Packaged Application Bundle & Installers
 MacPulse.app/
+dist/
 *.dmg
 *.zip
 
